@@ -11,6 +11,10 @@ buildscript {
     }
 }
 
+plugins {
+    id 'io.freefair.lombok' version '8.4' apply false
+}
+
 // Apply to all projects
 allprojects {
     group = 'com.example.gradlemedium204'
@@ -22,9 +26,10 @@ subprojects {
     apply plugin: 'java'
     apply plugin: 'org.springframework.boot'
     apply plugin: 'io.spring.dependency-management'
+    apply plugin: 'io.freefair.lombok'
 
-    sourceCompatibility = 1.8
-    targetCompatibility = 1.8
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
 
     repositories {
         mavenCentral()
@@ -32,8 +37,29 @@ subprojects {
     }
 
     dependencies {
+        // Lombok for reducing boilerplate code - use same version across all modules
+        compileOnly('org.projectlombok:lombok:1.18.30')
+        annotationProcessor('org.projectlombok:lombok:1.18.30')
+        
         // Common testing dependencies for all modules
         testImplementation('org.springframework.boot:spring-boot-starter-test')
+    }
+    
+    lombok {
+        version = "1.18.30"
+    }
+    
+    // Ensure all subprojects use the same compiler arguments for Java 17 + Lombok compatibility
+    tasks.withType(JavaCompile) {
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"]
+        options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED"]
     }
 }
 
@@ -41,6 +67,10 @@ subprojects {
 apply plugin: 'java'
 apply plugin: 'org.springframework.boot'
 apply plugin: 'io.spring.dependency-management'
+apply plugin: 'io.freefair.lombok'
+
+sourceCompatibility = JavaVersion.VERSION_17
+targetCompatibility = JavaVersion.VERSION_17
 
 repositories {
     mavenCentral()
@@ -76,8 +106,8 @@ dependencies {
     testImplementation('org.springframework.boot:spring-boot-starter-test')
     
     // Lombok for reducing boilerplate code
-    compileOnly('org.projectlombok:lombok:1.16.20')
-    annotationProcessor('org.projectlombok:lombok:1.16.20')
+    compileOnly('org.projectlombok:lombok:1.18.30')
+    annotationProcessor('org.projectlombok:lombok:1.18.30')
     
     // JPA dependencies
     implementation('org.springframework.boot:spring-boot-starter-data-jpa')
@@ -86,6 +116,23 @@ dependencies {
     implementation('com.amazonaws:aws-java-sdk-sns:1.11.300')
     implementation('com.amazonaws:aws-java-sdk-sqs:1.11.300')
     implementation('com.amazonaws:aws-java-sdk-dynamodb:1.11.300')
+}
+
+lombok {
+    version = "1.18.30"
+}
+
+// Add the same compiler arguments to the root project
+tasks.withType(JavaCompile) {
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"]
+    options.compilerArgs += ["--add-opens", "jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED"]
 }
 
 // Task for executing integration tests
@@ -142,4 +189,15 @@ jacocoTestReport {
 
 test {
     finalizedBy jacocoTestReport
+    
+    // Add the same JVM arguments to test tasks
+    jvmArgs += ['--add-opens=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED',
+                '--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED']
 }

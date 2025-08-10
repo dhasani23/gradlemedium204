@@ -1,5 +1,7 @@
 package com.gradlemedium204.awsintegration.model;
 
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
+
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -138,6 +140,18 @@ public class SqsMessage {
     public void setAttributes(Map<String, String> attributes) {
         // Create a new HashMap to avoid external reference modification
         this.attributes = new HashMap<>(attributes);
+    }
+    
+    /**
+     * Set the message attributes from a Map of MessageSystemAttributeName to String.
+     * This is used for AWS SDK v2 compatibility.
+     *
+     * @param systemAttributes The attributes map to set from AWS SDK v2
+     */
+    public void setSystemAttributes(Map<MessageSystemAttributeName, String> systemAttributes) {
+        Map<String, String> convertedMap = new HashMap<>();
+        systemAttributes.forEach((key, value) -> convertedMap.put(key.toString(), value));
+        this.attributes = convertedMap;
     }
 
     /**

@@ -1,17 +1,19 @@
 package com.gradlemedium204.awsintegration.factory;
 
-import com.amazonaws.ClientConfiguration;
-import com.amazonaws.auth.AWSCredentials;
-import com.amazonaws.auth.AWSStaticCredentialsProvider;
-import com.amazonaws.auth.BasicAWSCredentials;
-import com.amazonaws.client.builder.AwsClientBuilder.EndpointConfiguration;
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDB;
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDBClientBuilder;
-import com.amazonaws.services.sns.AmazonSNS;
-import com.amazonaws.services.sns.AmazonSNSClientBuilder;
-import com.amazonaws.services.sqs.AmazonSQS;
-import com.amazonaws.services.sqs.AmazonSQSClientBuilder;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.http.apache.ApacheHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sqs.SqsClient;
 import com.gradlemedium204.awsintegration.config.AwsProperties;
+
+import java.net.URI;
+import java.time.Duration;
 
 /**
  * Factory class for creating and configuring AWS service clients.
@@ -42,73 +44,82 @@ public class AwsClientFactory {
     /**
      * Creates and configures an Amazon SNS client.
      *
-     * @return Configured AmazonSNS client
+     * @return Configured SnsClient client
      */
-    public AmazonSNS createSnsClient() {
-        ClientConfiguration clientConfig = createClientConfiguration();
-        
-        AmazonSNSClientBuilder builder = AmazonSNSClientBuilder.standard()
-                .withCredentials(new AWSStaticCredentialsProvider(createCredentials()))
-                .withClientConfiguration(clientConfig);
-                
+    public SnsClient createSnsClient() {
         // Use endpoint if specified, otherwise use region
+        URI endpointOverride = null;
         if (awsProperties.getSnsEndpoint() != null && !awsProperties.getSnsEndpoint().isEmpty()) {
-            builder.withEndpointConfiguration(
-                    new EndpointConfiguration(awsProperties.getSnsEndpoint(), awsProperties.getRegion())
-            );
-        } else {
-            builder.withRegion(awsProperties.getRegion());
+            endpointOverride = URI.create(awsProperties.getSnsEndpoint());
         }
         
-        return builder.build();
+        // Configure region
+        Region region = null;
+        if (awsProperties.getRegion() != null) {
+            region = Region.of(awsProperties.getRegion());
+        }
+        
+        return SnsClient.builder()
+                .credentialsProvider(StaticCredentialsProvider.create(createCredentials()))
+                .overrideConfiguration(createClientOverrideConfiguration())
+                .httpClient(createHttpClient())
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 
     /**
      * Creates and configures an Amazon SQS client.
      *
-     * @return Configured AmazonSQS client
+     * @return Configured SqsClient client
      */
-    public AmazonSQS createSqsClient() {
-        ClientConfiguration clientConfig = createClientConfiguration();
-        
-        AmazonSQSClientBuilder builder = AmazonSQSClientBuilder.standard()
-                .withCredentials(new AWSStaticCredentialsProvider(createCredentials()))
-                .withClientConfiguration(clientConfig);
-                
+    public SqsClient createSqsClient() {
         // Use endpoint if specified, otherwise use region
+        URI endpointOverride = null;
         if (awsProperties.getSqsEndpoint() != null && !awsProperties.getSqsEndpoint().isEmpty()) {
-            builder.withEndpointConfiguration(
-                    new EndpointConfiguration(awsProperties.getSqsEndpoint(), awsProperties.getRegion())
-            );
-        } else {
-            builder.withRegion(awsProperties.getRegion());
+            endpointOverride = URI.create(awsProperties.getSqsEndpoint());
         }
         
-        return builder.build();
+        // Configure region
+        Region region = null;
+        if (awsProperties.getRegion() != null) {
+            region = Region.of(awsProperties.getRegion());
+        }
+        
+        return SqsClient.builder()
+                .credentialsProvider(StaticCredentialsProvider.create(createCredentials()))
+                .overrideConfiguration(createClientOverrideConfiguration())
+                .httpClient(createHttpClient())
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 
     /**
      * Creates and configures an Amazon DynamoDB client.
      *
-     * @return Configured AmazonDynamoDB client
+     * @return Configured DynamoDbClient client
      */
-    public AmazonDynamoDB createDynamoDbClient() {
-        ClientConfiguration clientConfig = createClientConfiguration();
-        
-        AmazonDynamoDBClientBuilder builder = AmazonDynamoDBClientBuilder.standard()
-                .withCredentials(new AWSStaticCredentialsProvider(createCredentials()))
-                .withClientConfiguration(clientConfig);
-                
+    public DynamoDbClient createDynamoDbClient() {
         // Use endpoint if specified, otherwise use region
+        URI endpointOverride = null;
         if (awsProperties.getDynamoDbEndpoint() != null && !awsProperties.getDynamoDbEndpoint().isEmpty()) {
-            builder.withEndpointConfiguration(
-                    new EndpointConfiguration(awsProperties.getDynamoDbEndpoint(), awsProperties.getRegion())
-            );
-        } else {
-            builder.withRegion(awsProperties.getRegion());
+            endpointOverride = URI.create(awsProperties.getDynamoDbEndpoint());
         }
         
-        return builder.build();
+        // Configure region
+        Region region = null;
+        if (awsProperties.getRegion() != null) {
+            region = Region.of(awsProperties.getRegion());
+        }
+        
+        return DynamoDbClient.builder()
+                .credentialsProvider(StaticCredentialsProvider.create(createCredentials()))
+                .overrideConfiguration(createClientOverrideConfiguration())
+                .httpClient(createHttpClient())
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 
     /**
@@ -116,7 +127,7 @@ public class AwsClientFactory {
      *
      * @return AWS credentials object
      */
-    public AWSCredentials createCredentials() {
+    public AwsCredentials createCredentials() {
         // FIXME: Consider using a more secure credential provider for production environments
         String accessKey = awsProperties.getAccessKey();
         String secretKey = awsProperties.getSecretKey();
@@ -125,29 +136,49 @@ public class AwsClientFactory {
             throw new IllegalStateException("AWS access key or secret key is not configured");
         }
         
-        return new BasicAWSCredentials(accessKey, secretKey);
+        return AwsBasicCredentials.create(accessKey, secretKey);
     }
     
     /**
      * Creates a client configuration with timeout settings from properties.
      *
-     * @return ClientConfiguration with configured timeouts
+     * @return ClientOverrideConfiguration with configured timeouts
      */
-    private ClientConfiguration createClientConfiguration() {
-        ClientConfiguration clientConfig = new ClientConfiguration();
+    private ClientOverrideConfiguration createClientOverrideConfiguration() {
+        ClientOverrideConfiguration.Builder builder = ClientOverrideConfiguration.builder();
         
         // Apply custom timeout settings if provided
         if (awsProperties.getConnectionTimeout() > 0) {
-            clientConfig.setConnectionTimeout(awsProperties.getConnectionTimeout());
+            builder.apiCallTimeout(Duration.ofMillis(awsProperties.getConnectionTimeout()));
         }
         
         if (awsProperties.getSocketTimeout() > 0) {
-            clientConfig.setSocketTimeout(awsProperties.getSocketTimeout());
+            builder.apiCallAttemptTimeout(Duration.ofMillis(awsProperties.getSocketTimeout()));
         }
         
         // TODO: Add other client configuration parameters as needed
         // Such as retry policy, proxy settings, etc.
         
-        return clientConfig;
+        return builder.build();
+    }
+    
+    /**
+     * Creates an HTTP client with timeout settings from properties.
+     * 
+     * @return SdkHttpClient configured with timeouts
+     */
+    private SdkHttpClient createHttpClient() {
+        ApacheHttpClient.Builder builder = ApacheHttpClient.builder();
+        
+        // Apply custom timeout settings if provided
+        if (awsProperties.getConnectionTimeout() > 0) {
+            builder.connectionTimeout(Duration.ofMillis(awsProperties.getConnectionTimeout()));
+        }
+        
+        if (awsProperties.getSocketTimeout() > 0) {
+            builder.socketTimeout(Duration.ofMillis(awsProperties.getSocketTimeout()));
+        }
+        
+        return builder.build();
     }
 }

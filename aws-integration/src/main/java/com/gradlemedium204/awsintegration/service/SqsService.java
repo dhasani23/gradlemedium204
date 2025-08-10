@@ -1,8 +1,8 @@
 package com.gradlemedium204.awsintegration.service;
 
-import com.amazonaws.AmazonServiceException;
-import com.amazonaws.services.sqs.AmazonSQS;
-import com.amazonaws.services.sqs.model.*;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.model.*;
 import com.gradlemedium204.awsintegration.config.AwsProperties;
 import com.gradlemedium204.awsintegration.exception.SqsException;
 import com.gradlemedium204.awsintegration.model.SqsMessage;
@@ -44,7 +44,7 @@ public class SqsService implements MessageQueue {
     /**
      * SQS client for AWS operations
      */
-    private final AmazonSQS sqsClient;
+    private final SqsClient sqsClient;
     
     /**
      * AWS configuration properties
@@ -58,7 +58,7 @@ public class SqsService implements MessageQueue {
      * @param awsProperties AWS configuration properties
      */
     @Autowired
-    public SqsService(AmazonSQS sqsClient, AwsProperties awsProperties) {
+    public SqsService(SqsClient sqsClient, AwsProperties awsProperties) {
         this.sqsClient = sqsClient;
         this.awsProperties = awsProperties;
     }
@@ -84,18 +84,19 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Sending message to SQS queue: {0}", queueUrl);
             
-            SendMessageRequest sendMessageRequest = new SendMessageRequest()
-                    .withQueueUrl(queueUrl)
-                    .withMessageBody(messageBody);
+            SendMessageRequest sendMessageRequest = SendMessageRequest.builder()
+                    .queueUrl(queueUrl)
+                    .messageBody(messageBody)
+                    .build();
             
-            SendMessageResult result = sqsClient.sendMessage(sendMessageRequest);
+            SendMessageResponse result = sqsClient.sendMessage(sendMessageRequest);
             
-            LOGGER.log(Level.INFO, "Successfully sent message with ID: {0}", result.getMessageId());
-            return result.getMessageId();
-        } catch (AmazonServiceException ase) {
+            LOGGER.log(Level.INFO, "Successfully sent message with ID: {0}", result.messageId());
+            return result.messageId();
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to send message to SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to send message to SQS queue: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when sending message to SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when sending message to SQS queue: " + e.getMessage(), e, queueUrl);
@@ -119,24 +120,26 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Receiving messages from SQS queue: {0}", queueUrl);
             
-            ReceiveMessageRequest receiveMessageRequest = new ReceiveMessageRequest()
-                    .withQueueUrl(queueUrl)
-                    .withMaxNumberOfMessages(MAX_MESSAGES_PER_REQUEST)
-                    .withVisibilityTimeout(DEFAULT_VISIBILITY_TIMEOUT)
-                    .withWaitTimeSeconds(5)  // Long polling
-                    .withAttributeNames("All");
+            ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
+                    .queueUrl(queueUrl)
+                    .maxNumberOfMessages(MAX_MESSAGES_PER_REQUEST)
+                    .visibilityTimeout(DEFAULT_VISIBILITY_TIMEOUT)
+                    .waitTimeSeconds(5)  // Long polling
+                    .attributeNames(QueueAttributeName.ALL)
+                    .build();
             
-            List<Message> awsMessages = sqsClient.receiveMessage(receiveMessageRequest).getMessages();
+            ReceiveMessageResponse response = sqsClient.receiveMessage(receiveMessageRequest);
+            List<Message> awsMessages = response.messages();
             List<SqsMessage> sqsMessages = new ArrayList<>();
             
             for (Message awsMessage : awsMessages) {
-                SqsMessage sqsMessage = new SqsMessage(awsMessage.getBody(), queueUrl);
-                sqsMessage.setMessageId(awsMessage.getMessageId());
-                sqsMessage.setReceiptHandle(awsMessage.getReceiptHandle());
+                SqsMessage sqsMessage = new SqsMessage(awsMessage.body(), queueUrl);
+                sqsMessage.setMessageId(awsMessage.messageId());
+                sqsMessage.setReceiptHandle(awsMessage.receiptHandle());
                 
                 // Add message attributes
-                if (awsMessage.getAttributes() != null) {
-                    sqsMessage.setAttributes(awsMessage.getAttributes());
+                if (!awsMessage.attributes().isEmpty()) {
+                    sqsMessage.setSystemAttributes(awsMessage.attributes());
                 }
                 
                 sqsMessages.add(sqsMessage);
@@ -144,10 +147,10 @@ public class SqsService implements MessageQueue {
             
             LOGGER.log(Level.INFO, "Received {0} messages from SQS queue", sqsMessages.size());
             return sqsMessages;
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to receive messages from SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to receive messages from SQS queue: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when receiving messages from SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when receiving messages from SQS queue: " + e.getMessage(), e, queueUrl);
@@ -174,17 +177,18 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Deleting message from SQS queue: {0}", queueUrl);
             
-            DeleteMessageRequest deleteMessageRequest = new DeleteMessageRequest()
-                    .withQueueUrl(queueUrl)
-                    .withReceiptHandle(receiptHandle);
+            DeleteMessageRequest deleteMessageRequest = DeleteMessageRequest.builder()
+                    .queueUrl(queueUrl)
+                    .receiptHandle(receiptHandle)
+                    .build();
             
             sqsClient.deleteMessage(deleteMessageRequest);
             
             LOGGER.log(Level.INFO, "Successfully deleted message from SQS queue");
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to delete message from SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to delete message from SQS queue: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when deleting message from SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when deleting message from SQS queue: " + e.getMessage(), e, queueUrl);
@@ -206,24 +210,25 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Creating SQS queue: {0}", queueName);
             
-            Map<String, String> attributes = new HashMap<>();
-            attributes.put("MessageRetentionPeriod", String.valueOf(DEFAULT_MESSAGE_RETENTION_PERIOD));
+            Map<QueueAttributeName, String> attributes = new HashMap<>();
+            attributes.put(QueueAttributeName.MESSAGE_RETENTION_PERIOD, String.valueOf(DEFAULT_MESSAGE_RETENTION_PERIOD));
             
-            CreateQueueRequest createQueueRequest = new CreateQueueRequest()
-                    .withQueueName(queueName)
-                    .withAttributes(attributes);
+            CreateQueueRequest createQueueRequest = CreateQueueRequest.builder()
+                    .queueName(queueName)
+                    .attributes(attributes)
+                    .build();
             
-            CreateQueueResult result = sqsClient.createQueue(createQueueRequest);
+            CreateQueueResponse result = sqsClient.createQueue(createQueueRequest);
             
-            String queueUrl = result.getQueueUrl();
+            String queueUrl = result.queueUrl();
             LOGGER.log(Level.INFO, "Successfully created SQS queue: {0} with URL: {1}", 
                     new Object[]{queueName, queueUrl});
             
             return queueUrl;
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to create SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to create SQS queue '" + queueName + "': " + ase.getMessage(), 
-                    ase.getErrorCode(), null);
+                    ase.awsErrorDetails().errorCode(), null);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when creating SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when creating SQS queue '" + queueName + "': " + e.getMessage(), e, null);
@@ -246,21 +251,24 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Getting attributes for SQS queue: {0}", queueUrl);
             
-            GetQueueAttributesRequest getQueueAttributesRequest = new GetQueueAttributesRequest()
-                    .withQueueUrl(queueUrl)
-                    .withAttributeNames("All");
+            GetQueueAttributesRequest getQueueAttributesRequest = GetQueueAttributesRequest.builder()
+                    .queueUrl(queueUrl)
+                    .attributeNames(QueueAttributeName.ALL)
+                    .build();
             
-            GetQueueAttributesResult result = sqsClient.getQueueAttributes(getQueueAttributesRequest);
+            GetQueueAttributesResponse result = sqsClient.getQueueAttributes(getQueueAttributesRequest);
             
-            Map<String, String> attributes = result.getAttributes();
+            Map<String, String> attributes = new HashMap<>();
+            result.attributes().forEach((key, value) -> attributes.put(key.toString(), value));
+            
             LOGGER.log(Level.INFO, "Successfully retrieved {0} attributes for SQS queue", 
                     attributes.size());
             
             return attributes;
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to get SQS queue attributes: {0}", ase.getMessage());
             throw new SqsException("Failed to get SQS queue attributes: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when getting SQS queue attributes: {0}", e.getMessage());
             throw new SqsException("Unexpected error when getting SQS queue attributes: " + e.getMessage(), e, queueUrl);
@@ -292,19 +300,20 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Sending delayed message to SQS queue: {0}", queueUrl);
             
-            SendMessageRequest sendMessageRequest = new SendMessageRequest()
-                    .withQueueUrl(queueUrl)
-                    .withMessageBody(messageBody)
-                    .withDelaySeconds(delaySeconds);
+            SendMessageRequest sendMessageRequest = SendMessageRequest.builder()
+                    .queueUrl(queueUrl)
+                    .messageBody(messageBody)
+                    .delaySeconds(delaySeconds)
+                    .build();
             
-            SendMessageResult result = sqsClient.sendMessage(sendMessageRequest);
+            SendMessageResponse result = sqsClient.sendMessage(sendMessageRequest);
             
-            LOGGER.log(Level.INFO, "Successfully sent delayed message with ID: {0}", result.getMessageId());
-            return result.getMessageId();
-        } catch (AmazonServiceException ase) {
+            LOGGER.log(Level.INFO, "Successfully sent delayed message with ID: {0}", result.messageId());
+            return result.messageId();
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to send delayed message to SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to send delayed message to SQS queue: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when sending delayed message to SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when sending delayed message to SQS queue: " + e.getMessage(), e, queueUrl);
@@ -325,14 +334,17 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.WARNING, "Purging all messages from SQS queue: {0}", queueUrl);
             
-            PurgeQueueRequest purgeQueueRequest = new PurgeQueueRequest(queueUrl);
+            PurgeQueueRequest purgeQueueRequest = PurgeQueueRequest.builder()
+                    .queueUrl(queueUrl)
+                    .build();
+            
             sqsClient.purgeQueue(purgeQueueRequest);
             
             LOGGER.log(Level.INFO, "Successfully purged all messages from SQS queue");
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to purge SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to purge SQS queue: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when purging SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when purging SQS queue: " + e.getMessage(), e, queueUrl);
@@ -353,14 +365,17 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.WARNING, "Deleting SQS queue: {0}", queueUrl);
             
-            DeleteQueueRequest deleteQueueRequest = new DeleteQueueRequest(queueUrl);
+            DeleteQueueRequest deleteQueueRequest = DeleteQueueRequest.builder()
+                    .queueUrl(queueUrl)
+                    .build();
+            
             sqsClient.deleteQueue(deleteQueueRequest);
             
             LOGGER.log(Level.INFO, "Successfully deleted SQS queue");
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to delete SQS queue: {0}", ase.getMessage());
             throw new SqsException("Failed to delete SQS queue: " + ase.getMessage(), 
-                    ase.getErrorCode(), queueUrl);
+                    ase.awsErrorDetails().errorCode(), queueUrl);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when deleting SQS queue: {0}", e.getMessage());
             throw new SqsException("Unexpected error when deleting SQS queue: " + e.getMessage(), e, queueUrl);
@@ -382,20 +397,23 @@ public class SqsService implements MessageQueue {
         try {
             LOGGER.log(Level.INFO, "Getting URL for SQS queue: {0}", queueName);
             
-            GetQueueUrlRequest getQueueUrlRequest = new GetQueueUrlRequest(queueName);
-            GetQueueUrlResult result = sqsClient.getQueueUrl(getQueueUrlRequest);
+            GetQueueUrlRequest getQueueUrlRequest = GetQueueUrlRequest.builder()
+                    .queueName(queueName)
+                    .build();
             
-            String queueUrl = result.getQueueUrl();
+            GetQueueUrlResponse result = sqsClient.getQueueUrl(getQueueUrlRequest);
+            
+            String queueUrl = result.queueUrl();
             LOGGER.log(Level.INFO, "Successfully retrieved URL for SQS queue: {0}", queueUrl);
             
             return queueUrl;
         } catch (QueueDoesNotExistException qne) {
             LOGGER.log(Level.WARNING, "SQS queue does not exist: {0}", queueName);
             throw new SqsException("SQS queue does not exist: " + queueName, qne, null);
-        } catch (AmazonServiceException ase) {
+        } catch (AwsServiceException ase) {
             LOGGER.log(Level.SEVERE, "Failed to get SQS queue URL: {0}", ase.getMessage());
             throw new SqsException("Failed to get SQS queue URL for '" + queueName + "': " + ase.getMessage(), 
-                    ase.getErrorCode(), null);
+                    ase.awsErrorDetails().errorCode(), null);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Unexpected error when getting SQS queue URL: {0}", e.getMessage());
             throw new SqsException("Unexpected error when getting SQS queue URL for '" + queueName + "': " + e.getMessage(), 

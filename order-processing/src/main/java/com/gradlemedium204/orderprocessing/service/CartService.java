@@ -341,27 +341,17 @@ public class CartService {
      * @return The created cart item
      */
     private CartItem createCartItem(Cart cart, ProductDto productDto, int quantity) {
-        CartItem cartItem = new CartItem();
-        cartItem.setCart(cart);
+        // Create the Product entity first
+        com.gradlemedium204.productcatalog.model.Product product = 
+            new com.gradlemedium204.productcatalog.model.Product();
+        product.setId(productDto.getId());
+        product.setName(productDto.getName());
         
-        // Set product - need to create a proxy or obtain the actual entity
-        // FIXME: This is a temporary solution and should be improved
-        // Better approach would be to load the Product entity from repository
-        try {
-            com.gradlemedium204.productcatalog.model.Product product = 
-                new com.gradlemedium204.productcatalog.model.Product();
-            product.setId(productDto.getId());
-            product.setName(productDto.getName());
-            // This is a simplified approach - in a real implementation, we'd fetch the actual product
-            cartItem.setProduct(product);
-        } catch (Exception e) {
-            // If the above approach fails, log and throw exception
-            logger.error("Failed to set product for cart item", e);
-            throw new OrderProcessingException("Failed to add product to cart", e);
-        }
+        // Create unit price - in a real implementation, we'd use the product's price
+        BigDecimal unitPrice = BigDecimal.valueOf(9.99);
         
-        cartItem.setQuantity(quantity);
-        cartItem.setSubtotal(BigDecimal.valueOf(9.99).multiply(BigDecimal.valueOf(quantity)));
+        // Use constructor with parameters instead of no-arg constructor
+        CartItem cartItem = new CartItem(product, quantity, unitPrice, cart);
         
         return cartItem;
     }

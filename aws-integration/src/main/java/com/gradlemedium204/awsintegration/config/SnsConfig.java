@@ -1,16 +1,17 @@
 package com.gradlemedium204.awsintegration.config;
 
-import com.amazonaws.auth.AWSCredentialsProvider;
-import com.amazonaws.ClientConfiguration;
-import com.amazonaws.regions.Regions;
-import com.amazonaws.services.sns.AmazonSNS;
-import com.amazonaws.services.sns.AmazonSNSAsync;
-import com.amazonaws.services.sns.AmazonSNSAsyncClientBuilder;
-import com.amazonaws.services.sns.AmazonSNSClientBuilder;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.SnsAsyncClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
+
+import java.net.URI;
 
 /**
  * SNS specific configuration for topics and message publishing setup.
@@ -23,58 +24,58 @@ import org.springframework.util.StringUtils;
 public class SnsConfig {
 
     private final AwsProperties awsProperties;
-    private final AWSCredentialsProvider awsCredentialsProvider;
-    private final ClientConfiguration clientConfiguration;
+    private final AwsCredentialsProvider awsCredentialsProvider;
+    private final ClientOverrideConfiguration clientOverrideConfiguration;
+    private final SdkHttpClient httpClient;
 
     /**
      * Constructor with required dependencies.
      *
      * @param awsProperties AWS configuration properties
      * @param awsCredentialsProvider AWS credentials provider
-     * @param clientConfiguration AWS client configuration
+     * @param clientOverrideConfiguration AWS client configuration
+     * @param httpClient HTTP client for AWS SDK
      */
     @Autowired
     public SnsConfig(
             AwsProperties awsProperties,
-            AWSCredentialsProvider awsCredentialsProvider,
-            ClientConfiguration clientConfiguration) {
+            AwsCredentialsProvider awsCredentialsProvider,
+            ClientOverrideConfiguration clientOverrideConfiguration,
+            SdkHttpClient httpClient) {
         this.awsProperties = awsProperties;
         this.awsCredentialsProvider = awsCredentialsProvider;
-        this.clientConfiguration = clientConfiguration;
+        this.clientOverrideConfiguration = clientOverrideConfiguration;
+        this.httpClient = httpClient;
     }
 
     /**
      * Configures and provides a synchronous Amazon SNS client bean.
      * This client can be used for synchronous operations on SNS topics.
      *
-     * @return AmazonSNS client for synchronous SNS operations
+     * @return SnsClient client for synchronous SNS operations
      */
     @Bean
-    public AmazonSNS snsClient() {
-        AmazonSNSClientBuilder builder = AmazonSNSClientBuilder.standard()
-                .withCredentials(awsCredentialsProvider)
-                .withClientConfiguration(clientConfiguration);
-
+    public SnsClient snsClient() {
         // Configure region
+        Region region = Region.US_EAST_1; // Default region
         if (StringUtils.hasText(awsProperties.getRegion())) {
-            builder.withRegion(awsProperties.getRegion());
-        } else {
-            builder.withRegion(Regions.US_EAST_1); // Default region if not specified
+            region = Region.of(awsProperties.getRegion());
         }
 
-        // Configure custom endpoint if provided (useful for local development with LocalStack)
+        // Configure custom endpoint if provided (for local development with LocalStack)
+        URI endpointOverride = null;
         if (StringUtils.hasText(awsProperties.getSnsEndpoint())) {
-            builder.withEndpointConfiguration(
-                    new AmazonSNSClientBuilder.EndpointConfiguration(
-                            awsProperties.getSnsEndpoint(),
-                            awsProperties.getRegion()
-                    )
-            );
+            endpointOverride = URI.create(awsProperties.getSnsEndpoint());
         }
-
-        // TODO: Add support for client-side metrics collection
         
-        return builder.build();
+        // Build and return the client
+        return SnsClient.builder()
+                .credentialsProvider(awsCredentialsProvider)
+                .overrideConfiguration(clientOverrideConfiguration)
+                .httpClient(httpClient)
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 
     /**
@@ -82,34 +83,31 @@ public class SnsConfig {
      * This client can be used for asynchronous, non-blocking operations 
      * on SNS topics with improved throughput.
      *
-     * @return AmazonSNSAsync client for asynchronous SNS operations
+     * @return SnsAsyncClient client for asynchronous SNS operations
      */
     @Bean
-    public AmazonSNSAsync snsAsyncClient() {
-        AmazonSNSAsyncClientBuilder builder = AmazonSNSAsyncClientBuilder.standard()
-                .withCredentials(awsCredentialsProvider)
-                .withClientConfiguration(clientConfiguration);
-
+    public SnsAsyncClient snsAsyncClient() {
         // Configure region
+        Region region = Region.US_EAST_1; // Default region
         if (StringUtils.hasText(awsProperties.getRegion())) {
-            builder.withRegion(awsProperties.getRegion());
-        } else {
-            builder.withRegion(Regions.US_EAST_1); // Default region if not specified
+            region = Region.of(awsProperties.getRegion());
         }
 
-        // Configure custom endpoint if provided (useful for local development with LocalStack)
+        // Configure custom endpoint if provided (for local development with LocalStack)
+        URI endpointOverride = null;
         if (StringUtils.hasText(awsProperties.getSnsEndpoint())) {
-            builder.withEndpointConfiguration(
-                    new AmazonSNSAsyncClientBuilder.EndpointConfiguration(
-                            awsProperties.getSnsEndpoint(),
-                            awsProperties.getRegion()
-                    )
-            );
+            endpointOverride = URI.create(awsProperties.getSnsEndpoint());
         }
 
         // FIXME: Consider tuning thread pool size for async operations based on expected load
         // FIXME: Need to implement proper shutdown handling for async client
         
-        return builder.build();
+        // Build and return the client
+        return SnsAsyncClient.builder()
+                .credentialsProvider(awsCredentialsProvider)
+                .overrideConfiguration(clientOverrideConfiguration)
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 }

@@ -1,13 +1,13 @@
 package com.gradlemedium204.awsintegration.service;
 
-import com.amazonaws.services.sns.AmazonSNS;
-import com.amazonaws.services.sns.model.CreateTopicRequest;
-import com.amazonaws.services.sns.model.CreateTopicResult;
-import com.amazonaws.services.sns.model.MessageAttributeValue;
-import com.amazonaws.services.sns.model.PublishRequest;
-import com.amazonaws.services.sns.model.PublishResult;
-import com.amazonaws.services.sns.model.SubscribeRequest;
-import com.amazonaws.services.sns.model.SubscribeResult;
+import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.model.CreateTopicRequest;
+import software.amazon.awssdk.services.sns.model.CreateTopicResponse;
+import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
+import software.amazon.awssdk.services.sns.model.PublishRequest;
+import software.amazon.awssdk.services.sns.model.PublishResponse;
+import software.amazon.awssdk.services.sns.model.SubscribeRequest;
+import software.amazon.awssdk.services.sns.model.SubscribeResponse;
 import com.gradlemedium204.awsintegration.config.AwsProperties;
 import com.gradlemedium204.awsintegration.exception.SnsException;
 
@@ -32,7 +32,7 @@ public class SnsService implements MessagePublisher {
     
     private static final Logger logger = LoggerFactory.getLogger(SnsService.class);
     
-    private final AmazonSNS snsClient;
+    private final SnsClient snsClient;
     private final AwsProperties awsProperties;
     
     /**
@@ -42,7 +42,7 @@ public class SnsService implements MessagePublisher {
      * @param awsProperties AWS configuration properties
      */
     @Autowired
-    public SnsService(AmazonSNS snsClient, AwsProperties awsProperties) {
+    public SnsService(SnsClient snsClient, AwsProperties awsProperties) {
         this.snsClient = snsClient;
         this.awsProperties = awsProperties;
         logger.info("SnsService initialized with region: {}", awsProperties.getRegion());
@@ -56,12 +56,13 @@ public class SnsService implements MessagePublisher {
         try {
             logger.debug("Publishing message to topic {}", topicArn);
             
-            PublishRequest publishRequest = new PublishRequest()
-                    .withTopicArn(topicArn)
-                    .withMessage(message);
+            PublishRequest publishRequest = PublishRequest.builder()
+                    .topicArn(topicArn)
+                    .message(message)
+                    .build();
             
-            PublishResult result = snsClient.publish(publishRequest);
-            String messageId = result.getMessageId();
+            PublishResponse result = snsClient.publish(publishRequest);
+            String messageId = result.messageId();
             
             logger.debug("Message published successfully with ID: {}", messageId);
             return messageId;
@@ -79,13 +80,14 @@ public class SnsService implements MessagePublisher {
         try {
             logger.debug("Publishing message with subject '{}' to topic {}", subject, topicArn);
             
-            PublishRequest publishRequest = new PublishRequest()
-                    .withTopicArn(topicArn)
-                    .withMessage(message)
-                    .withSubject(subject);
+            PublishRequest publishRequest = PublishRequest.builder()
+                    .topicArn(topicArn)
+                    .message(message)
+                    .subject(subject)
+                    .build();
             
-            PublishResult result = snsClient.publish(publishRequest);
-            String messageId = result.getMessageId();
+            PublishResponse result = snsClient.publish(publishRequest);
+            String messageId = result.messageId();
             
             logger.debug("Message with subject published successfully with ID: {}", messageId);
             return messageId;
@@ -104,18 +106,18 @@ public class SnsService implements MessagePublisher {
             logger.debug("Publishing message with {} attributes to topic {}", 
                     attributes != null ? attributes.size() : 0, topicArn);
             
-            PublishRequest publishRequest = new PublishRequest()
-                    .withTopicArn(topicArn)
-                    .withMessage(message);
+            PublishRequest.Builder publishRequestBuilder = PublishRequest.builder()
+                    .topicArn(topicArn)
+                    .message(message);
             
             // Convert generic attributes map to SNS message attributes
             if (attributes != null && !attributes.isEmpty()) {
                 Map<String, MessageAttributeValue> messageAttributes = convertToMessageAttributes(attributes);
-                publishRequest.withMessageAttributes(messageAttributes);
+                publishRequestBuilder.messageAttributes(messageAttributes);
             }
             
-            PublishResult result = snsClient.publish(publishRequest);
-            String messageId = result.getMessageId();
+            PublishResponse result = snsClient.publish(publishRequestBuilder.build());
+            String messageId = result.messageId();
             
             logger.debug("Message with attributes published successfully with ID: {}", messageId);
             return messageId;
@@ -136,9 +138,12 @@ public class SnsService implements MessagePublisher {
         try {
             logger.info("Creating SNS topic with name: {}", topicName);
             
-            CreateTopicRequest createTopicRequest = new CreateTopicRequest(topicName);
-            CreateTopicResult result = snsClient.createTopic(createTopicRequest);
-            String topicArn = result.getTopicArn();
+            CreateTopicRequest createTopicRequest = CreateTopicRequest.builder()
+                    .name(topicName)
+                    .build();
+            
+            CreateTopicResponse result = snsClient.createTopic(createTopicRequest);
+            String topicArn = result.topicArn();
             
             logger.info("SNS topic created successfully with ARN: {}", topicArn);
             return topicArn;
@@ -161,13 +166,14 @@ public class SnsService implements MessagePublisher {
         try {
             logger.info("Subscribing {} endpoint {} to topic {}", protocol, endpoint, topicArn);
             
-            SubscribeRequest subscribeRequest = new SubscribeRequest()
-                    .withTopicArn(topicArn)
-                    .withProtocol(protocol)
-                    .withEndpoint(endpoint);
+            SubscribeRequest subscribeRequest = SubscribeRequest.builder()
+                    .topicArn(topicArn)
+                    .protocol(protocol)
+                    .endpoint(endpoint)
+                    .build();
             
-            SubscribeResult result = snsClient.subscribe(subscribeRequest);
-            String subscriptionArn = result.getSubscriptionArn();
+            SubscribeResponse result = snsClient.subscribe(subscribeRequest);
+            String subscriptionArn = result.subscriptionArn();
             
             logger.info("Subscription created successfully with ARN: {}", subscriptionArn);
             return subscriptionArn;
@@ -195,27 +201,27 @@ public class SnsService implements MessagePublisher {
                 continue;
             }
             
-            MessageAttributeValue attributeValue = new MessageAttributeValue();
+            MessageAttributeValue.Builder attributeValueBuilder = MessageAttributeValue.builder();
             
             if (value instanceof String) {
-                attributeValue.setDataType("String");
-                attributeValue.setStringValue((String) value);
+                attributeValueBuilder.dataType("String")
+                                    .stringValue((String) value);
             } else if (value instanceof Number) {
-                attributeValue.setDataType("Number");
-                attributeValue.setStringValue(value.toString());
+                attributeValueBuilder.dataType("Number")
+                                    .stringValue(value.toString());
             } else if (value instanceof Boolean) {
                 // SNS doesn't have native boolean, use String representation
-                attributeValue.setDataType("String.boolean");
-                attributeValue.setStringValue(value.toString());
+                attributeValueBuilder.dataType("String.boolean")
+                                    .stringValue(value.toString());
             } else {
                 // For all other types, use string representation
                 // TODO: Add support for binary attributes
-                attributeValue.setDataType("String");
-                attributeValue.setStringValue(value.toString());
+                attributeValueBuilder.dataType("String")
+                                    .stringValue(value.toString());
                 logger.warn("Converting unsupported attribute type to string for key: {}", key);
             }
             
-            messageAttributes.put(key, attributeValue);
+            messageAttributes.put(key, attributeValueBuilder.build());
         }
         
         return messageAttributes;
