@@ -12,8 +12,8 @@ apply plugin: 'io.spring.dependency-management'
 
 group = 'com.example.gradlemedium204'
 version = '0.1.0-SNAPSHOT'
-sourceCompatibility = JavaVersion.VERSION_1_8
-targetCompatibility = JavaVersion.VERSION_1_8
+sourceCompatibility = 17
+targetCompatibility = 17
 
 dependencyManagement {
     imports {
@@ -36,14 +36,15 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-configuration-processor'
     
-    // AWS SDK
-    implementation 'com.amazonaws:aws-java-sdk-sns:1.11.300'
-    implementation 'com.amazonaws:aws-java-sdk-sqs:1.11.300'
-    implementation 'com.amazonaws:aws-java-sdk-dynamodb:1.11.300'
+    // AWS SDK v2
+    implementation "software.amazon.awssdk:sns:${awsSdkVersion}"
+    implementation "software.amazon.awssdk:sqs:${awsSdkVersion}"
+    implementation "software.amazon.awssdk:dynamodb:${awsSdkVersion}"
+    implementation "software.amazon.awssdk:apache-client:${awsSdkVersion}"
     
     // Lombok
-    compileOnly 'org.projectlombok:lombok:1.16.20'
-    annotationProcessor 'org.projectlombok:lombok:1.16.20'
+    compileOnly "org.projectlombok:lombok:${lombokVersion}"
+    annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
     
     // JSON Processing
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.9.0'
@@ -99,6 +100,3 @@ task listClasses(description: 'List all classes in the module') {
         println "- Connection pools (com.gradlemedium204.awsintegration.pool)"
     }
 }
-
-// TODO: Consider adding AWS SDK version properties to a central properties file for better maintenance
-// FIXME: Need to ensure proper test coverage for AWS integration components

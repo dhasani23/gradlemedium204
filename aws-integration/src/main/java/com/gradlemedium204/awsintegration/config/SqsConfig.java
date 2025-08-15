@@ -1,16 +1,17 @@
 package com.gradlemedium204.awsintegration.config;
 
-import com.amazonaws.auth.AWSCredentialsProvider;
-import com.amazonaws.ClientConfiguration;
-import com.amazonaws.regions.Regions;
-import com.amazonaws.services.sqs.AmazonSQS;
-import com.amazonaws.services.sqs.AmazonSQSAsync;
-import com.amazonaws.services.sqs.AmazonSQSAsyncClientBuilder;
-import com.amazonaws.services.sqs.AmazonSQSClientBuilder;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
+
+import java.net.URI;
 
 /**
  * SQS specific configuration for queues and message consumption setup.
@@ -23,59 +24,61 @@ import org.springframework.util.StringUtils;
 public class SqsConfig {
 
     private final AwsProperties awsProperties;
-    private final AWSCredentialsProvider awsCredentialsProvider;
-    private final ClientConfiguration clientConfiguration;
+    private final AwsCredentialsProvider awsCredentialsProvider;
+    private final ClientOverrideConfiguration clientOverrideConfiguration;
+    private final SdkHttpClient httpClient;
 
     /**
      * Constructor with required dependencies.
      *
      * @param awsProperties AWS configuration properties
      * @param awsCredentialsProvider AWS credentials provider
-     * @param clientConfiguration AWS client configuration
+     * @param clientOverrideConfiguration AWS client configuration
+     * @param httpClient HTTP client for AWS SDK
      */
     @Autowired
     public SqsConfig(
             AwsProperties awsProperties,
-            AWSCredentialsProvider awsCredentialsProvider,
-            ClientConfiguration clientConfiguration) {
+            AwsCredentialsProvider awsCredentialsProvider,
+            ClientOverrideConfiguration clientOverrideConfiguration,
+            SdkHttpClient httpClient) {
         this.awsProperties = awsProperties;
         this.awsCredentialsProvider = awsCredentialsProvider;
-        this.clientConfiguration = clientConfiguration;
+        this.clientOverrideConfiguration = clientOverrideConfiguration;
+        this.httpClient = httpClient;
     }
 
     /**
      * Configures and provides a synchronous Amazon SQS client bean.
      * This client can be used for synchronous operations on SQS queues.
      *
-     * @return AmazonSQS client for synchronous SQS operations
+     * @return SqsClient client for synchronous SQS operations
      */
     @Bean
-    public AmazonSQS sqsClient() {
-        AmazonSQSClientBuilder builder = AmazonSQSClientBuilder.standard()
-                .withCredentials(awsCredentialsProvider)
-                .withClientConfiguration(clientConfiguration);
-
+    public SqsClient sqsClient() {
         // Configure region
+        Region region = Region.US_EAST_1; // Default region
         if (StringUtils.hasText(awsProperties.getRegion())) {
-            builder.withRegion(awsProperties.getRegion());
-        } else {
-            builder.withRegion(Regions.US_EAST_1); // Default region if not specified
+            region = Region.of(awsProperties.getRegion());
         }
 
-        // Configure custom endpoint if provided (useful for local development with LocalStack)
+        // Configure custom endpoint if provided (for local development with LocalStack)
+        URI endpointOverride = null;
         if (StringUtils.hasText(awsProperties.getSqsEndpoint())) {
-            builder.withEndpointConfiguration(
-                    new AmazonSQSClientBuilder.EndpointConfiguration(
-                            awsProperties.getSqsEndpoint(),
-                            awsProperties.getRegion()
-                    )
-            );
+            endpointOverride = URI.create(awsProperties.getSqsEndpoint());
         }
 
         // TODO: Add support for configuring request queue size when needed
         // TODO: Consider adding custom request handlers for logging or metrics
         
-        return builder.build();
+        // Build and return the client
+        return SqsClient.builder()
+                .credentialsProvider(awsCredentialsProvider)
+                .overrideConfiguration(clientOverrideConfiguration)
+                .httpClient(httpClient)
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 
     /**
@@ -83,34 +86,31 @@ public class SqsConfig {
      * This client can be used for asynchronous, non-blocking operations 
      * on SQS queues for improved throughput in high-volume scenarios.
      *
-     * @return AmazonSQSAsync client for asynchronous SQS operations
+     * @return SqsAsyncClient client for asynchronous SQS operations
      */
     @Bean
-    public AmazonSQSAsync sqsAsyncClient() {
-        AmazonSQSAsyncClientBuilder builder = AmazonSQSAsyncClientBuilder.standard()
-                .withCredentials(awsCredentialsProvider)
-                .withClientConfiguration(clientConfiguration);
-
+    public SqsAsyncClient sqsAsyncClient() {
         // Configure region
+        Region region = Region.US_EAST_1; // Default region
         if (StringUtils.hasText(awsProperties.getRegion())) {
-            builder.withRegion(awsProperties.getRegion());
-        } else {
-            builder.withRegion(Regions.US_EAST_1); // Default region if not specified
+            region = Region.of(awsProperties.getRegion());
         }
 
-        // Configure custom endpoint if provided (useful for local development with LocalStack)
+        // Configure custom endpoint if provided (for local development with LocalStack)
+        URI endpointOverride = null;
         if (StringUtils.hasText(awsProperties.getSqsEndpoint())) {
-            builder.withEndpointConfiguration(
-                    new AmazonSQSAsyncClientBuilder.EndpointConfiguration(
-                            awsProperties.getSqsEndpoint(),
-                            awsProperties.getRegion()
-                    )
-            );
+            endpointOverride = URI.create(awsProperties.getSqsEndpoint());
         }
 
         // FIXME: Need to implement proper shutdown handling for async client
         // FIXME: Consider tuning thread pool size for async operations based on expected load
         
-        return builder.build();
+        // Build and return the client
+        return SqsAsyncClient.builder()
+                .credentialsProvider(awsCredentialsProvider)
+                .overrideConfiguration(clientOverrideConfiguration)
+                .region(region)
+                .endpointOverride(endpointOverride)
+                .build();
     }
 }

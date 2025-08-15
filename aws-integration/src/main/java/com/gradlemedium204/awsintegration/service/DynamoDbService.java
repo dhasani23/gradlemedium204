@@ -5,9 +5,10 @@ import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDB;
-import com.amazonaws.services.dynamodbv2.model.*;
-import com.amazonaws.AmazonServiceException;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.*;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.core.SdkBytes;
 import com.gradlemedium204.awsintegration.config.AwsProperties;
 import com.gradlemedium204.awsintegration.model.DynamoDbItem;
 import com.gradlemedium204.awsintegration.exception.DynamoDbException;
@@ -29,7 +30,7 @@ public class DynamoDbService implements NoSqlDatabase {
     
     private static final Logger logger = LoggerFactory.getLogger(DynamoDbService.class);
     
-    private final AmazonDynamoDB dynamoDbClient;
+    private final DynamoDbClient dynamoDbClient;
     private final AwsProperties awsProperties;
     
     /**
@@ -39,7 +40,7 @@ public class DynamoDbService implements NoSqlDatabase {
      * @param awsProperties AWS configuration properties
      */
     @Autowired
-    public DynamoDbService(AmazonDynamoDB dynamoDbClient, AwsProperties awsProperties) {
+    public DynamoDbService(DynamoDbClient dynamoDbClient, AwsProperties awsProperties) {
         this.dynamoDbClient = dynamoDbClient;
         this.awsProperties = awsProperties;
         logger.info("DynamoDbService initialized with endpoint: {}", 
@@ -70,18 +71,19 @@ public class DynamoDbService implements NoSqlDatabase {
             // Apply versioning if enabled
             if (item.getVersion() != null) {
                 item.incrementVersion();
-                attributeMap.put("version", new AttributeValue().withN(item.getVersion().toString()));
+                attributeMap.put("version", AttributeValue.builder().n(item.getVersion().toString()).build());
             }
             
-            PutItemRequest putItemRequest = new PutItemRequest()
-                    .withTableName(tableName)
-                    .withItem(attributeMap);
+            PutItemRequest putItemRequest = PutItemRequest.builder()
+                    .tableName(tableName)
+                    .item(attributeMap)
+                    .build();
             
             dynamoDbClient.putItem(putItemRequest);
             logger.debug("Successfully put item in table: {}, partition key: {}", 
                     tableName, item.getPartitionKey());
             
-        } catch (AmazonServiceException e) {
+        } catch (AwsServiceException e) {
             logger.error("Failed to put item in DynamoDB table: {}, error: {}", tableName, e.getMessage());
             throw new DynamoDbException("Failed to put item in DynamoDB", e, tableName);
         } catch (Exception e) {
@@ -107,31 +109,32 @@ public class DynamoDbService implements NoSqlDatabase {
         
         try {
             Map<String, AttributeValue> key = new HashMap<>();
-            key.put("id", new AttributeValue().withS(partitionKey)); // Assuming primary key attribute name is "id"
+            key.put("id", AttributeValue.builder().s(partitionKey).build()); // Assuming primary key attribute name is "id"
             
             if (sortKey != null && !sortKey.isEmpty()) {
-                key.put("sortKey", new AttributeValue().withS(sortKey)); // Assuming sort key attribute name is "sortKey"
+                key.put("sortKey", AttributeValue.builder().s(sortKey).build()); // Assuming sort key attribute name is "sortKey"
             }
             
-            GetItemRequest getItemRequest = new GetItemRequest()
-                    .withTableName(tableName)
-                    .withKey(key);
+            GetItemRequest getItemRequest = GetItemRequest.builder()
+                    .tableName(tableName)
+                    .key(key)
+                    .build();
             
-            GetItemResult result = dynamoDbClient.getItem(getItemRequest);
+            GetItemResponse result = dynamoDbClient.getItem(getItemRequest);
             
-            if (result.getItem() == null || result.getItem().isEmpty()) {
+            if (result.item() == null || result.item().isEmpty()) {
                 logger.debug("No item found in table: {} with partition key: {} and sort key: {}", 
                         tableName, partitionKey, sortKey);
                 return null;
             }
             
-            DynamoDbItem item = convertFromAttributeValueMap(result.getItem(), tableName);
+            DynamoDbItem item = convertFromAttributeValueMap(result.item(), tableName);
             item.setPartitionKey(partitionKey);
             item.setSortKey(sortKey);
             
             return item;
             
-        } catch (AmazonServiceException e) {
+        } catch (AwsServiceException e) {
             logger.error("Failed to get item from DynamoDB table: {}, partition key: {}, error: {}", 
                     tableName, partitionKey, e.getMessage());
             throw new DynamoDbException("Failed to get item from DynamoDB", e, tableName);
@@ -165,10 +168,10 @@ public class DynamoDbService implements NoSqlDatabase {
         try {
             // Create key for the item
             Map<String, AttributeValue> key = new HashMap<>();
-            key.put("id", new AttributeValue().withS(item.getPartitionKey()));
+            key.put("id", AttributeValue.builder().s(item.getPartitionKey()).build());
             
             if (item.hasSortKey()) {
-                key.put("sortKey", new AttributeValue().withS(item.getSortKey()));
+                key.put("sortKey", AttributeValue.builder().s(item.getSortKey()).build());
             }
             
             // Prepare expressions for update
@@ -203,8 +206,8 @@ public class DynamoDbService implements NoSqlDatabase {
                 String versionPlaceholder = ":newVersion";
                 String oldVersionPlaceholder = ":oldVersion";
                 
-                expressionAttributeValues.put(versionPlaceholder, new AttributeValue().withN(newVersion.toString()));
-                expressionAttributeValues.put(oldVersionPlaceholder, new AttributeValue().withN(String.valueOf(newVersion - 1)));
+                expressionAttributeValues.put(versionPlaceholder, AttributeValue.builder().n(newVersion.toString()).build());
+                expressionAttributeValues.put(oldVersionPlaceholder, AttributeValue.builder().n(String.valueOf(newVersion - 1)).build());
                 
                 if (attributeCount > 0) {
                     updateExpression.append(", ");
@@ -215,21 +218,23 @@ public class DynamoDbService implements NoSqlDatabase {
                 // Add condition for optimistic locking
                 String conditionExpression = "version = :oldVersion";
                 
-                UpdateItemRequest updateItemRequest = new UpdateItemRequest()
-                        .withTableName(tableName)
-                        .withKey(key)
-                        .withUpdateExpression(updateExpression.toString())
-                        .withExpressionAttributeValues(expressionAttributeValues)
-                        .withConditionExpression(conditionExpression);
+                UpdateItemRequest updateItemRequest = UpdateItemRequest.builder()
+                        .tableName(tableName)
+                        .key(key)
+                        .updateExpression(updateExpression.toString())
+                        .expressionAttributeValues(expressionAttributeValues)
+                        .conditionExpression(conditionExpression)
+                        .build();
                 
                 dynamoDbClient.updateItem(updateItemRequest);
             } else {
                 // Simple update without versioning
-                UpdateItemRequest updateItemRequest = new UpdateItemRequest()
-                        .withTableName(tableName)
-                        .withKey(key)
-                        .withUpdateExpression(updateExpression.toString())
-                        .withExpressionAttributeValues(expressionAttributeValues);
+                UpdateItemRequest updateItemRequest = UpdateItemRequest.builder()
+                        .tableName(tableName)
+                        .key(key)
+                        .updateExpression(updateExpression.toString())
+                        .expressionAttributeValues(expressionAttributeValues)
+                        .build();
                 
                 dynamoDbClient.updateItem(updateItemRequest);
             }
@@ -241,7 +246,7 @@ public class DynamoDbService implements NoSqlDatabase {
             logger.error("Optimistic locking failure while updating item in table: {}, partition key: {}", 
                     tableName, item.getPartitionKey());
             throw new DynamoDbException("Optimistic locking failure: item has been modified", tableName);
-        } catch (AmazonServiceException e) {
+        } catch (AwsServiceException e) {
             logger.error("Failed to update item in DynamoDB table: {}, error: {}", tableName, e.getMessage());
             throw new DynamoDbException("Failed to update item in DynamoDB", e, tableName);
         } catch (Exception e) {
@@ -266,20 +271,21 @@ public class DynamoDbService implements NoSqlDatabase {
         
         try {
             Map<String, AttributeValue> key = new HashMap<>();
-            key.put("id", new AttributeValue().withS(partitionKey));
+            key.put("id", AttributeValue.builder().s(partitionKey).build());
             
             if (sortKey != null && !sortKey.isEmpty()) {
-                key.put("sortKey", new AttributeValue().withS(sortKey));
+                key.put("sortKey", AttributeValue.builder().s(sortKey).build());
             }
             
-            DeleteItemRequest deleteItemRequest = new DeleteItemRequest()
-                    .withTableName(tableName)
-                    .withKey(key);
+            DeleteItemRequest deleteItemRequest = DeleteItemRequest.builder()
+                    .tableName(tableName)
+                    .key(key)
+                    .build();
             
             dynamoDbClient.deleteItem(deleteItemRequest);
             logger.debug("Successfully deleted item from table: {}, partition key: {}", tableName, partitionKey);
             
-        } catch (AmazonServiceException e) {
+        } catch (AwsServiceException e) {
             logger.error("Failed to delete item from DynamoDB table: {}, error: {}", tableName, e.getMessage());
             throw new DynamoDbException("Failed to delete item from DynamoDB", e, tableName);
         } catch (Exception e) {
@@ -304,17 +310,18 @@ public class DynamoDbService implements NoSqlDatabase {
         
         try {
             Map<String, AttributeValue> expressionAttributeValues = new HashMap<>();
-            expressionAttributeValues.put(":partitionKeyValue", new AttributeValue().withS(partitionKey));
+            expressionAttributeValues.put(":partitionKeyValue", AttributeValue.builder().s(partitionKey).build());
             
-            QueryRequest queryRequest = new QueryRequest()
-                    .withTableName(tableName)
-                    .withKeyConditionExpression("id = :partitionKeyValue") // Assuming primary key attribute name is "id"
-                    .withExpressionAttributeValues(expressionAttributeValues);
+            QueryRequest queryRequest = QueryRequest.builder()
+                    .tableName(tableName)
+                    .keyConditionExpression("id = :partitionKeyValue") // Assuming primary key attribute name is "id"
+                    .expressionAttributeValues(expressionAttributeValues)
+                    .build();
             
-            QueryResult result = dynamoDbClient.query(queryRequest);
+            QueryResponse result = dynamoDbClient.query(queryRequest);
             
             List<DynamoDbItem> items = new ArrayList<>();
-            for (Map<String, AttributeValue> itemMap : result.getItems()) {
+            for (Map<String, AttributeValue> itemMap : result.items()) {
                 DynamoDbItem item = convertFromAttributeValueMap(itemMap, tableName);
                 items.add(item);
             }
@@ -322,7 +329,7 @@ public class DynamoDbService implements NoSqlDatabase {
             logger.debug("Query returned {} items from table: {}", items.size(), tableName);
             return items;
             
-        } catch (AmazonServiceException e) {
+        } catch (AwsServiceException e) {
             logger.error("Failed to query DynamoDB table: {}, error: {}", tableName, e.getMessage());
             throw new DynamoDbException("Failed to query DynamoDB table", e, tableName);
         } catch (Exception e) {
@@ -341,11 +348,11 @@ public class DynamoDbService implements NoSqlDatabase {
         Map<String, AttributeValue> attributeMap = new HashMap<>();
         
         // Add partition key
-        attributeMap.put("id", new AttributeValue().withS(item.getPartitionKey()));
+        attributeMap.put("id", AttributeValue.builder().s(item.getPartitionKey()).build());
         
         // Add sort key if present
         if (item.hasSortKey()) {
-            attributeMap.put("sortKey", new AttributeValue().withS(item.getSortKey()));
+            attributeMap.put("sortKey", AttributeValue.builder().s(item.getSortKey()).build());
         }
         
         // Add all other attributes
@@ -365,16 +372,14 @@ public class DynamoDbService implements NoSqlDatabase {
      * @return The corresponding AttributeValue
      */
     private AttributeValue convertToAttributeValue(Object value) {
-        AttributeValue attributeValue = new AttributeValue();
-        
         if (value == null) {
-            attributeValue.withNULL(true);
+            return AttributeValue.builder().nul(true).build();
         } else if (value instanceof String) {
-            attributeValue.withS((String) value);
+            return AttributeValue.builder().s((String) value).build();
         } else if (value instanceof Number) {
-            attributeValue.withN(value.toString());
+            return AttributeValue.builder().n(value.toString()).build();
         } else if (value instanceof Boolean) {
-            attributeValue.withBOOL((Boolean) value);
+            return AttributeValue.builder().bool((Boolean) value).build();
         } else if (value instanceof List) {
             // TODO: Implement list conversion
             throw new UnsupportedOperationException("List conversion not yet implemented");
@@ -383,10 +388,8 @@ public class DynamoDbService implements NoSqlDatabase {
             throw new UnsupportedOperationException("Map conversion not yet implemented");
         } else {
             // Default to string representation
-            attributeValue.withS(value.toString());
+            return AttributeValue.builder().s(value.toString()).build();
         }
-        
-        return attributeValue;
     }
     
     /**
@@ -402,19 +405,19 @@ public class DynamoDbService implements NoSqlDatabase {
         
         // Extract partition key (assuming "id" is the partition key name)
         if (attributeValueMap.containsKey("id")) {
-            item.setPartitionKey(attributeValueMap.get("id").getS());
+            item.setPartitionKey(attributeValueMap.get("id").s());
         }
         
         // Extract sort key (assuming "sortKey" is the sort key name)
         if (attributeValueMap.containsKey("sortKey")) {
-            item.setSortKey(attributeValueMap.get("sortKey").getS());
+            item.setSortKey(attributeValueMap.get("sortKey").s());
         }
         
         // Extract version if present
         if (attributeValueMap.containsKey("version")) {
             AttributeValue versionAttr = attributeValueMap.get("version");
-            if (versionAttr.getN() != null) {
-                item.setVersion(Long.parseLong(versionAttr.getN()));
+            if (versionAttr.n() != null) {
+                item.setVersion(Long.parseLong(versionAttr.n()));
             }
         }
         
@@ -444,20 +447,20 @@ public class DynamoDbService implements NoSqlDatabase {
      * @return The corresponding Java object
      */
     private Object extractValueFromAttribute(AttributeValue attributeValue) {
-        if (attributeValue.getNULL() != null && attributeValue.getNULL()) {
+        if (attributeValue.nul() != null && attributeValue.nul()) {
             return null;
-        } else if (attributeValue.getS() != null) {
-            return attributeValue.getS();
-        } else if (attributeValue.getN() != null) {
-            return Double.parseDouble(attributeValue.getN());
-        } else if (attributeValue.getBOOL() != null) {
-            return attributeValue.getBOOL();
-        } else if (attributeValue.getL() != null) {
+        } else if (attributeValue.s() != null) {
+            return attributeValue.s();
+        } else if (attributeValue.n() != null) {
+            return Double.parseDouble(attributeValue.n());
+        } else if (attributeValue.bool() != null) {
+            return attributeValue.bool();
+        } else if (attributeValue.l() != null) {
             // FIXME: Implement proper list conversion
-            return attributeValue.getL().toString();
-        } else if (attributeValue.getM() != null) {
+            return attributeValue.l().toString();
+        } else if (attributeValue.m() != null) {
             // FIXME: Implement proper map conversion
-            return attributeValue.getM().toString();
+            return attributeValue.m().toString();
         } else {
             // Default to string representation
             return attributeValue.toString();
@@ -478,7 +481,7 @@ public class DynamoDbService implements NoSqlDatabase {
     public boolean isAvailable() {
         try {
             // Try to list tables as a simple way to check if DynamoDB is available
-            dynamoDbClient.listTables(1); // List just one table to minimize the response size
+            dynamoDbClient.listTables(ListTablesRequest.builder().limit(1).build()); // List just one table to minimize the response size
             return true;
         } catch (Exception e) {
             logger.error("DynamoDB service is not available: {}", e.getMessage());
@@ -500,7 +503,7 @@ public class DynamoDbService implements NoSqlDatabase {
             
             // Try to describe the table which will throw an exception if
             // the table doesn't exist or we don't have permission to access it
-            dynamoDbClient.describeTable(tableName);
+            dynamoDbClient.describeTable(DescribeTableRequest.builder().tableName(tableName).build());
             return true;
         } catch (Exception e) {
             logger.error("Cannot access DynamoDB table {}: {}", tableName, e.getMessage());

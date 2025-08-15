@@ -1,15 +1,17 @@
 package com.gradlemedium204.awsintegration.config;
 
-import com.amazonaws.auth.AWSStaticCredentialsProvider;
-import com.amazonaws.auth.BasicAWSCredentials;
-import com.amazonaws.client.builder.AwsClientBuilder;
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDB;
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDBAsync;
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDBAsyncClientBuilder;
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDBClientBuilder;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.net.URI;
 
 /**
  * DynamoDB specific configuration for table access and operations setup.
@@ -27,82 +29,108 @@ public class DynamoDbConfig {
     private final AwsProperties awsProperties;
     
     /**
+     * Client configuration for AWS SDK
+     */
+    private final ClientOverrideConfiguration clientOverrideConfiguration;
+    
+    /**
+     * HTTP client for AWS SDK
+     */
+    private final SdkHttpClient httpClient;
+    
+    /**
      * Constructor for DynamoDbConfig
      * 
      * @param awsProperties AWS configuration properties
+     * @param clientOverrideConfiguration Client configuration for AWS SDK
+     * @param httpClient HTTP client for AWS SDK
      */
     @Autowired
-    public DynamoDbConfig(AwsProperties awsProperties) {
+    public DynamoDbConfig(
+            AwsProperties awsProperties,
+            ClientOverrideConfiguration clientOverrideConfiguration,
+            SdkHttpClient httpClient) {
         this.awsProperties = awsProperties;
+        this.clientOverrideConfiguration = clientOverrideConfiguration;
+        this.httpClient = httpClient;
     }
     
     /**
      * Configure and create a synchronous DynamoDB client bean.
      * If a custom endpoint is specified in properties, it will be used instead of default AWS endpoints.
      * 
-     * @return Configured AmazonDynamoDB client
+     * @return Configured DynamoDbClient client
      */
     @Bean
-    public AmazonDynamoDB dynamoDbClient() {
-        AmazonDynamoDBClientBuilder builder = AmazonDynamoDBClientBuilder.standard();
-        
+    public DynamoDbClient dynamoDbClient() {
         // Apply credentials if provided
+        StaticCredentialsProvider credentialsProvider = null;
         if (awsProperties.getAccessKey() != null && awsProperties.getSecretKey() != null) {
-            BasicAWSCredentials credentials = new BasicAWSCredentials(
+            AwsBasicCredentials credentials = AwsBasicCredentials.create(
                     awsProperties.getAccessKey(),
                     awsProperties.getSecretKey());
-            builder.withCredentials(new AWSStaticCredentialsProvider(credentials));
+            credentialsProvider = StaticCredentialsProvider.create(credentials);
         }
         
         // Apply custom endpoint if provided, otherwise use default with region
+        URI endpointOverride = null;
         if (awsProperties.getDynamoDbEndpoint() != null && !awsProperties.getDynamoDbEndpoint().isEmpty()) {
-            builder.withEndpointConfiguration(
-                    new AwsClientBuilder.EndpointConfiguration(
-                            awsProperties.getDynamoDbEndpoint(),
-                            awsProperties.getRegion()));
-        } else if (awsProperties.getRegion() != null) {
-            builder.withRegion(awsProperties.getRegion());
+            endpointOverride = URI.create(awsProperties.getDynamoDbEndpoint());
         }
         
-        // Configure timeouts if specified
-        // FIXME: Add client configuration with proper timeout settings
+        // Apply region if provided
+        Region region = null;
+        if (awsProperties.getRegion() != null) {
+            region = Region.of(awsProperties.getRegion());
+        }
         
-        return builder.build();
+        // Build the client using the builder method
+        return DynamoDbClient.builder()
+                .credentialsProvider(credentialsProvider)
+                .overrideConfiguration(clientOverrideConfiguration)
+                .httpClient(httpClient)
+                .endpointOverride(endpointOverride)
+                .region(region)
+                .build();
     }
     
     /**
      * Configure and create an asynchronous DynamoDB client bean.
      * Uses the same configuration as the synchronous client but with asynchronous capabilities.
      * 
-     * @return Configured AmazonDynamoDBAsync client
+     * @return Configured DynamoDbAsyncClient client
      */
     @Bean
-    public AmazonDynamoDBAsync dynamoDbAsyncClient() {
-        AmazonDynamoDBAsyncClientBuilder builder = AmazonDynamoDBAsyncClientBuilder.standard();
-        
+    public DynamoDbAsyncClient dynamoDbAsyncClient() {
         // Apply credentials if provided
+        StaticCredentialsProvider credentialsProvider = null;
         if (awsProperties.getAccessKey() != null && awsProperties.getSecretKey() != null) {
-            BasicAWSCredentials credentials = new BasicAWSCredentials(
+            AwsBasicCredentials credentials = AwsBasicCredentials.create(
                     awsProperties.getAccessKey(),
                     awsProperties.getSecretKey());
-            builder.withCredentials(new AWSStaticCredentialsProvider(credentials));
+            credentialsProvider = StaticCredentialsProvider.create(credentials);
         }
         
         // Apply custom endpoint if provided, otherwise use default with region
+        URI endpointOverride = null;
         if (awsProperties.getDynamoDbEndpoint() != null && !awsProperties.getDynamoDbEndpoint().isEmpty()) {
-            builder.withEndpointConfiguration(
-                    new AwsClientBuilder.EndpointConfiguration(
-                            awsProperties.getDynamoDbEndpoint(),
-                            awsProperties.getRegion()));
-        } else if (awsProperties.getRegion() != null) {
-            builder.withRegion(awsProperties.getRegion());
+            endpointOverride = URI.create(awsProperties.getDynamoDbEndpoint());
+        }
+        
+        // Apply region if provided
+        Region region = null;
+        if (awsProperties.getRegion() != null) {
+            region = Region.of(awsProperties.getRegion());
         }
         
         // TODO: Optimize thread pool configuration for async client
         
-        // Configure timeouts if specified
-        // FIXME: Add client configuration with proper timeout settings and thread pool configuration
-        
-        return builder.build();
+        // Build the client using the builder method
+        return DynamoDbAsyncClient.builder()
+                .credentialsProvider(credentialsProvider)
+                .overrideConfiguration(clientOverrideConfiguration)
+                .endpointOverride(endpointOverride)
+                .region(region)
+                .build();
     }
 }

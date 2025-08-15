@@ -1,13 +1,17 @@
 package com.gradlemedium204.awsintegration.config;
 
-import com.amazonaws.auth.AWSCredentials;
-import com.amazonaws.auth.AWSCredentialsProvider;
-import com.amazonaws.auth.BasicAWSCredentials;
-import com.amazonaws.auth.AWSStaticCredentialsProvider;
-import com.amazonaws.ClientConfiguration;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Duration;
 
 /**
  * Main AWS configuration class that sets up AWS clients and credentials.
@@ -35,12 +39,12 @@ public class AwsConfig {
      * Configures AWS credentials using the provided access and secret keys.
      * These credentials are used for authenticating with AWS services.
      *
-     * @return AWSCredentials object containing authentication information
+     * @return AwsCredentials object containing authentication information
      */
     @Bean
-    public AWSCredentials awsCredentials() {
+    public AwsCredentials awsCredentials() {
         // Create and return AWS credentials using properties
-        return new BasicAWSCredentials(
+        return AwsBasicCredentials.create(
                 awsProperties.getAccessKey(),
                 awsProperties.getSecretKey()
         );
@@ -51,12 +55,12 @@ public class AwsConfig {
      * This provider wraps the basic credentials in a provider interface that
      * AWS clients can use to retrieve authentication information.
      *
-     * @return AWSCredentialsProvider for AWS service clients
+     * @return AwsCredentialsProvider for AWS service clients
      */
     @Bean
-    public AWSCredentialsProvider awsCredentialsProvider() {
+    public AwsCredentialsProvider awsCredentialsProvider() {
         // Create credentials provider that will supply the credentials to AWS clients
-        return new AWSStaticCredentialsProvider(awsCredentials());
+        return StaticCredentialsProvider.create(awsCredentials());
     }
 
     /**
@@ -64,25 +68,45 @@ public class AwsConfig {
      * This configuration is applied to all AWS clients to ensure consistent
      * timeout behavior across all service interactions.
      *
-     * @return ClientConfiguration containing AWS client configuration settings
+     * @return ClientOverrideConfiguration containing AWS client configuration settings
      */
     @Bean
-    public ClientConfiguration clientConfiguration() {
-        ClientConfiguration clientConfig = new ClientConfiguration();
+    public ClientOverrideConfiguration clientOverrideConfiguration() {
+        ClientOverrideConfiguration.Builder builder = ClientOverrideConfiguration.builder();
         
-        // Set connection and socket timeout values from properties
+        // Set timeout values from properties
         if (awsProperties.getConnectionTimeout() > 0) {
-            clientConfig.setConnectionTimeout(awsProperties.getConnectionTimeout());
+            builder.apiCallTimeout(Duration.ofMillis(awsProperties.getConnectionTimeout()));
         }
         
         if (awsProperties.getSocketTimeout() > 0) {
-            clientConfig.setSocketTimeout(awsProperties.getSocketTimeout());
+            builder.apiCallAttemptTimeout(Duration.ofMillis(awsProperties.getSocketTimeout()));
         }
         
         // TODO: Add proxy configuration support if needed
         // TODO: Consider adding retry policy configuration
         
-        return clientConfig;
+        return builder.build();
+    }
+    
+    /**
+     * Configures the HTTP client used by AWS SDK v2 clients
+     * 
+     * @return SdkHttpClient for AWS service clients
+     */
+    @Bean
+    public SdkHttpClient httpClient() {
+        ApacheHttpClient.Builder builder = ApacheHttpClient.builder();
+        
+        if (awsProperties.getConnectionTimeout() > 0) {
+            builder.connectionTimeout(Duration.ofMillis(awsProperties.getConnectionTimeout()));
+        }
+        
+        if (awsProperties.getSocketTimeout() > 0) {
+            builder.socketTimeout(Duration.ofMillis(awsProperties.getSocketTimeout()));
+        }
+        
+        return builder.build();
     }
     
     // FIXME: Consider adding a way to use environment credentials for EC2/ECS deployments

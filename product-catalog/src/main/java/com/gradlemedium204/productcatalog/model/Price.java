@@ -131,6 +131,64 @@ public class Price extends BaseEntity {
             this.salePrice = basePrice.multiply(discountFactor).setScale(2, BigDecimal.ROUND_HALF_UP);
         }
     }
+    
+    // Explicitly adding getter and setter methods to ensure Java 17 + Lombok compatibility
+    
+    public Product getProduct() {
+        return product;
+    }
+    
+    public void setProduct(Product product) {
+        this.product = product;
+    }
+    
+    public BigDecimal getBasePrice() {
+        return basePrice;
+    }
+    
+    public void setBasePrice(BigDecimal basePrice) {
+        this.basePrice = basePrice;
+    }
+    
+    public BigDecimal getSalePrice() {
+        return salePrice;
+    }
+    
+    public String getCurrency() {
+        return currency;
+    }
+    
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+    
+    public BigDecimal getDiscountPercentage() {
+        return discountPercentage;
+    }
+    
+    public LocalDateTime getEffectiveDate() {
+        return effectiveDate;
+    }
+    
+    public void setEffectiveDate(LocalDateTime effectiveDate) {
+        this.effectiveDate = effectiveDate;
+    }
+    
+    public LocalDateTime getExpiryDate() {
+        return expiryDate;
+    }
+    
+    public void setExpiryDate(LocalDateTime expiryDate) {
+        this.expiryDate = expiryDate;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
 
     /**
      * Creates a builder for Price

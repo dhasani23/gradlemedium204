@@ -1,8 +1,8 @@
 package com.gradlemedium204.awsintegration.pool;
 
-import com.amazonaws.services.dynamodbv2.AmazonDynamoDB;
-import com.amazonaws.services.sns.AmazonSNS;
-import com.amazonaws.services.sqs.AmazonSQS;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sqs.SqsClient;
 import com.gradlemedium204.awsintegration.factory.AwsClientFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,17 +35,17 @@ public class AwsConnectionPool {
     /**
      * Pool of SNS clients mapped by region
      */
-    private final Map<String, AmazonSNS> snsClients;
+    private final Map<String, SnsClient> snsClients;
 
     /**
      * Pool of SQS clients mapped by region
      */
-    private final Map<String, AmazonSQS> sqsClients;
+    private final Map<String, SqsClient> sqsClients;
 
     /**
      * Pool of DynamoDB clients mapped by region
      */
-    private final Map<String, AmazonDynamoDB> dynamoDbClients;
+    private final Map<String, DynamoDbClient> dynamoDbClients;
 
     /**
      * Constructs a new AWS connection pool with the provided client factory.
@@ -67,9 +67,9 @@ public class AwsConnectionPool {
      * it creates a new client, adds it to the pool, and returns it.
      *
      * @param region AWS region for the SNS client
-     * @return AmazonSNS client for the specified region
+     * @return SnsClient client for the specified region
      */
-    public synchronized AmazonSNS getSnsClient(String region) {
+    public synchronized SnsClient getSnsClient(String region) {
         if (region == null || region.isEmpty()) {
             throw new IllegalArgumentException("Region cannot be null or empty");
         }
@@ -82,7 +82,7 @@ public class AwsConnectionPool {
 
         // Create new client if not in pool
         LOGGER.info("Creating new SNS client for region: {}", region);
-        AmazonSNS client = clientFactory.createSnsClient();
+        SnsClient client = clientFactory.createSnsClient();
         snsClients.put(region, client);
         return client;
     }
@@ -93,9 +93,9 @@ public class AwsConnectionPool {
      * it creates a new client, adds it to the pool, and returns it.
      *
      * @param region AWS region for the SQS client
-     * @return AmazonSQS client for the specified region
+     * @return SqsClient client for the specified region
      */
-    public synchronized AmazonSQS getSqsClient(String region) {
+    public synchronized SqsClient getSqsClient(String region) {
         if (region == null || region.isEmpty()) {
             throw new IllegalArgumentException("Region cannot be null or empty");
         }
@@ -108,7 +108,7 @@ public class AwsConnectionPool {
 
         // Create new client if not in pool
         LOGGER.info("Creating new SQS client for region: {}", region);
-        AmazonSQS client = clientFactory.createSqsClient();
+        SqsClient client = clientFactory.createSqsClient();
         sqsClients.put(region, client);
         return client;
     }
@@ -119,9 +119,9 @@ public class AwsConnectionPool {
      * it creates a new client, adds it to the pool, and returns it.
      *
      * @param region AWS region for the DynamoDB client
-     * @return AmazonDynamoDB client for the specified region
+     * @return DynamoDbClient client for the specified region
      */
-    public synchronized AmazonDynamoDB getDynamoDbClient(String region) {
+    public synchronized DynamoDbClient getDynamoDbClient(String region) {
         if (region == null || region.isEmpty()) {
             throw new IllegalArgumentException("Region cannot be null or empty");
         }
@@ -134,7 +134,7 @@ public class AwsConnectionPool {
 
         // Create new client if not in pool
         LOGGER.info("Creating new DynamoDB client for region: {}", region);
-        AmazonDynamoDB client = clientFactory.createDynamoDbClient();
+        DynamoDbClient client = clientFactory.createDynamoDbClient();
         dynamoDbClients.put(region, client);
         return client;
     }
@@ -145,10 +145,10 @@ public class AwsConnectionPool {
      */
     public void closeAll() {
         // Close all SNS clients
-        for (Map.Entry<String, AmazonSNS> entry : snsClients.entrySet()) {
+        for (Map.Entry<String, SnsClient> entry : snsClients.entrySet()) {
             try {
                 LOGGER.debug("Shutting down SNS client for region: {}", entry.getKey());
-                entry.getValue().shutdown();
+                entry.getValue().close();
             } catch (Exception e) {
                 // Log but continue closing other clients
                 LOGGER.warn("Error closing SNS client for region {}: {}", entry.getKey(), e.getMessage(), e);
@@ -157,10 +157,10 @@ public class AwsConnectionPool {
         snsClients.clear();
 
         // Close all SQS clients
-        for (Map.Entry<String, AmazonSQS> entry : sqsClients.entrySet()) {
+        for (Map.Entry<String, SqsClient> entry : sqsClients.entrySet()) {
             try {
                 LOGGER.debug("Shutting down SQS client for region: {}", entry.getKey());
-                entry.getValue().shutdown();
+                entry.getValue().close();
             } catch (Exception e) {
                 // Log but continue closing other clients
                 LOGGER.warn("Error closing SQS client for region {}: {}", entry.getKey(), e.getMessage(), e);
@@ -169,10 +169,10 @@ public class AwsConnectionPool {
         sqsClients.clear();
 
         // Close all DynamoDB clients
-        for (Map.Entry<String, AmazonDynamoDB> entry : dynamoDbClients.entrySet()) {
+        for (Map.Entry<String, DynamoDbClient> entry : dynamoDbClients.entrySet()) {
             try {
                 LOGGER.debug("Shutting down DynamoDB client for region: {}", entry.getKey());
-                entry.getValue().shutdown();
+                entry.getValue().close();
             } catch (Exception e) {
                 // Log but continue closing other clients
                 LOGGER.warn("Error closing DynamoDB client for region {}: {}", entry.getKey(), e.getMessage(), e);

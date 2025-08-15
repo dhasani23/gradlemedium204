@@ -111,6 +111,24 @@ public class Shipment extends BaseEntity {
     }
     
     /**
+     * Gets the carrier for this shipment.
+     * 
+     * @return the carrier
+     */
+    public String getCarrier() {
+        return carrier;
+    }
+    
+    /**
+     * Gets the estimated delivery date for this shipment.
+     * 
+     * @return the estimated delivery date
+     */
+    public LocalDate getEstimatedDeliveryDate() {
+        return estimatedDeliveryDate;
+    }
+    
+    /**
      * Updates the shipment status to reflect the current state of delivery.
      * Also updates the actual delivery date when status changes to DELIVERED.
      * 
